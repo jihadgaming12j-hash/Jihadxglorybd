@@ -70,7 +70,15 @@ class Config:
 
     BRAND = "JXE"
     PASSWORD_PREFIX = "JXE"
-    NICK_PREFIX = "JXE"
+    NICK_PREFIX = "Jɪʜᴀᴅ"
+
+
+_SUP = {
+    '0': '\u2070', '1': '\u00B9', '2': '\u00B2', '3': '\u00B3',
+    '4': '\u2074', '5': '\u2075', '6': '\u2076', '7': '\u2077',
+    '8': '\u2078', '9': '\u2079',
+}
+_STYLIZED_NAME = "Jɪʜᴀᴅ"
 
 
 # Regional IP pools for authentic MajorLogin registration
@@ -232,9 +240,11 @@ def create_proto(fields: Dict[Any, Any]) -> bytes:
             buf.extend(sub)
     return bytes(buf)
 
+
 _FIELD_102_BYTES = create_proto({8: 3602980918476556118})
 DEVICES_FILE = os.path.join(CURRENT_DIR, "devices.json")
 _FILE_LOCK = threading.Lock()
+
 
 def _save_device_entry(uid_key: str, device_id: str, client_ip: str, dev_tuple: Optional[Tuple[str, str, str, str]] = None) -> None:
     model, sys_sw, gpu_r, gpu_v = dev_tuple or random.choice(DEVICES)
@@ -265,10 +275,14 @@ def _save_device_entry(uid_key: str, device_id: str, client_ip: str, dev_tuple: 
 
 
 def generate_random_name(prefix: str = "JXE") -> str:
-    clean_pfx = (prefix or "JXE").strip().rstrip("_")
-    chars = string.ascii_uppercase + string.digits
-    suffix = "".join(random.choices(chars, k=5))
-    return f"{clean_pfx}_{suffix}"
+    clean_pfx = (prefix or "").strip().rstrip("_").replace(" ", "")
+    if not clean_pfx or clean_pfx.upper() == "JXE":
+        base = _STYLIZED_NAME
+    else:
+        base = clean_pfx[:10]
+    digit_count = max(2, min(6, 12 - len(base)))
+    digits = "".join(random.choice(string.digits) for _ in range(digit_count))
+    return base + "".join(_SUP[c] for c in digits)
 
 
 def generate_password() -> str:
@@ -352,6 +366,7 @@ _REAL_CLIENT_PROFILE = {
     106: "https://dl-bs.ggpolarbear.com/live/ABHotUpdates/|https://core-bs.ggpolarbear.com/live/ABHotUpdates/|a4332cb1c1a84e51dd77441e4856ed5a",
     107: DEFAULT_VERCFG_SIGN,
 }
+
 
 def build_login_and_data_payloads(
     access_token: str, open_id: str, platform: Any, game_version: str,
@@ -534,8 +549,11 @@ class GarenaClient:
         url = f"{base}/MajorRegister"
         host_hdr = base.replace("https://", "").replace("http://", "").split("/")[0] or "loginbp.ppmainecoonghj.com"
         field14 = bytes(ord(c) ^ KEYSTREAM[i % 32] for i, c in enumerate(open_id))
-        tag = (prefix or "JXE").strip().rstrip("_")
-        candidates = [name, f"{tag}{''.join(random.choices(string.ascii_uppercase + string.digits, k=5))}", f"FF_{''.join(random.choices(string.ascii_uppercase + string.digits, k=5))}"]
+        candidates = [
+            name,
+            generate_random_name(prefix),
+            f"FF_{''.join(random.choices(string.ascii_uppercase + string.digits, k=5))}",
+        ]
         for cand in candidates:
             fields = {
                 1: cand,
@@ -730,7 +748,7 @@ def _save_account_record(data: Dict[str, Any], output_filename: Optional[str] = 
         try:
             tmp = filename + ".tmp"
             with open(tmp, "w", encoding="utf-8") as f:
-                json.dump(existing, f, indent=2)
+                json.dump(existing, f, indent=2, ensure_ascii=False)
             os.replace(tmp, filename)
         except Exception:
             pass
