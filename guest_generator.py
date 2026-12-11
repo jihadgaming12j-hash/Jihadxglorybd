@@ -1,9 +1,8 @@
 # -*- coding: utf-8 -*-
 """
-ARIYAN SUITE x JXE ENGINE — ALL-IN-ONE (BD & IND) [GUILD JOIN FIXED]
-All core login/register/activation functions: JXE exact same-to-same
-Name & Guest Gen (guest:register, token:grant, password): Ariyan
-Output: accounts.txt (uid:password) + accounts.json (JSON) + devices.json
+JXE BR RANK GLORY — Non-Active & Fast Guest Account Generator
+Integrated from Guest Generator reference for JXE Web System.
+Default: 4 accounts, JXE prefix, Active mode, Name: ᴊɪʜᴀᴅ + 4 superscript digits.
 """
 
 import hmac
@@ -18,13 +17,20 @@ import os
 import sys
 import uuid
 import threading
-import socket
-import urllib3
 from datetime import datetime, timezone
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Dict, Optional, List, Any, Tuple
+from urllib.parse import quote
+
 from Crypto.Cipher import AES
-from Crypto.Util.Padding import pad
+from Crypto.Util.Padding import pad, unpad
+import urllib3
+import socket
+
+try:
+    sys.stdout.reconfigure(encoding="utf-8")
+except Exception:
+    pass
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 try:
@@ -36,8 +42,6 @@ except Exception:
 # ==================== CONFIG ====================
 CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
 ACCOUNTS_FILE = os.path.join(CURRENT_DIR, "accounts.json")
-ACCOUNT_TXT_PATH = os.path.join(CURRENT_DIR, "accounts.txt")
-DEVICES_FILE = os.path.join(CURRENT_DIR, "devices.json")
 
 
 class Config:
@@ -70,22 +74,8 @@ class Config:
     }
 
     BRAND = "JXE"
-    PASSWORD_PREFIX = "JIHAD_BHAI_TOP"
-    NICK_PREFIX = "Jɪʜᴀᴅ"
-
-
-# ==================== ARIYAN NAME & GUEST GEN CONFIG ====================
-_SUP = {
-    '0': '\u2070', '1': '\u00B9', '2': '\u00B2', '3': '\u00B3',
-    '4': '\u2074', '5': '\u2075', '6': '\u2076', '7': '\u2077',
-    '8': '\u2078', '9': '\u2079',
-}
-_ARIYAN_STYLIZED = "Jɪʜᴀᴅ"
-PASSWORD_PREFIX = "JIHAD_BHAI_TOP"
-ARIYAN_COOKIE = (
-    "datadome=y23Z3X17pgkMHEt5zY8dqxC6BIf7WJMgC0RXNbqifHT7t9zajKe_hegFb1Ie9_7Jix"
-    "Xpz7FRGVodOn~mWPk_NrqIIhUOXDYqKOahzoRQcyEy77GWEMcdA9_MqPJeM5qv"
-)
+    PASSWORD_PREFIX = "JXE"
+    NICK_PREFIX = "JXE"
 
 
 # Regional IP pools for authentic MajorLogin registration
@@ -140,6 +130,7 @@ FIELD_22 = bytes.fromhex(
     "79f2ffe3abd7408ccd2236a7b89b2606247a732c10c4"
 )
 KEYSTREAM = bytes([0x30,0x30,0x30,0x32,0x30,0x31,0x37,0x30,0x30,0x30,0x30,0x30,0x32,0x30,0x31,0x37,0x30,0x30,0x30,0x30,0x30,0x32,0x30,0x31,0x37,0x30,0x30,0x30,0x30,0x30,0x32,0x30])
+SUPERSCRIPT_DIGITS = ["⁰", "¹", "²", "³", "⁴", "⁵", "⁶", "⁷", "⁸", "⁹"]
 
 _VERSION_CONFIG_CACHE: Dict[str, Tuple[str, str, str, str, str]] = {}
 _VERCFG_SIGN_CACHE: Dict[str, str] = {"IND": "1.763c4ba554933976", "BD": "1.ca0297f5195a4bdf"}
@@ -148,79 +139,8 @@ _REG_LOCK = threading.Lock()
 _LAST_REG_AT = 0.0
 _REG_MIN_GAP = 1.6
 _REG_COOLDOWN_UNTIL = 0.0
-_FILE_LOCK = threading.Lock()
 
 
-# ==================== 🎨 UI (ARIYAN SUITE) ====================
-class C:
-    R="\033[0m"; B="\033[1m"; DIM="\033[2m"
-    RED="\033[91m"; GRN="\033[92m"; YLW="\033[93m"
-    BLU="\033[94m"; MAG="\033[95m"; CYN="\033[96m"; WHT="\033[97m"
-    GOLD="\033[38;5;220m"; PINK="\033[38;5;201m"; AQUA="\033[38;5;51m"
-    LIME="\033[38;5;82m"; ORANGE="\033[38;5;208m"; PURPLE="\033[38;5;135m"
-
-def clear():
-    os.system('clear' if os.name == 'posix' else 'cls')
-
-def banner():
-    print(f"""{C.PINK}{C.B}
-  ╔═══════════════════════════════════════════════════════════╗
-║                                                           ║
-║              ██╗ ██╗██╗  ██╗ █████╗ ██████╗              ║
-║              ██║ ██║██║  ██║██╔══██╗██╔══██╗             ║
-║              ██║ ██║███████║███████║██║  ██║             ║
-║         ██╗  ██║ ██║██╔══██║██╔══██║██║  ██║             ║
-║         ╚█████╔╝ ╚═╝██║  ██║██║  ██║██████╔╝             ║
-║          ╚════╝     ╚═╝  ╚═╝╚═╝  ╚═╝╚═════╝              ║
-║                                                           ║
-╠═══════════════════════════════════════════════════════════╣
-  ║  {C.AQUA}🇧🇩 BD & 🇮🇳 IND{C.PINK}  │  {C.LIME}ARIYAN x JXE FAST JWT SUITE{C.PINK}         ║
-  ╚═══════════════════════════════════════════════════════════╝{C.R}
-""")
-
-def box(title, lines, color=C.AQUA, width=64):
-    print(f"{color}╔{'═'*(width-2)}╗{C.R}")
-    print(f"{color}║{C.R} {C.B}{C.WHT}{title:<{width-4}}{C.R} {color}║{C.R}")
-    print(f"{color}╠{'═'*(width-2)}╣{C.R}")
-    for ln in lines:
-        clean = re.sub(r'\033\[[0-9;]*m', '', ln)
-        pd = max(0, width - 4 - len(clean))
-        print(f"{color}║{C.R} {ln}{' '*pd} {color}║{C.R}")
-    print(f"{color}╚{'═'*(width-2)}╝{C.R}")
-
-def ok(m):   print(f"  {C.LIME}✔{C.R} {m}", flush=True)
-def err(m):  print(f"  {C.RED}✘{C.R} {m}", flush=True)
-def warn(m): print(f"  {C.YLW}⚠{C.R} {m}", flush=True)
-def info(m): print(f"  {C.CYN}ℹ{C.R} {m}", flush=True)
-def ask(p, d=""):
-    try:
-        v = input(f"  {C.GRN}╰─▶{C.R} {p}").strip()
-        return v if v else d
-    except EOFError:
-        return d
-
-def ask_yn(question):
-    while True:
-        ans = ask(f"{C.WHT}{question}{C.R} (y/n) : ").lower()
-        if ans in ("y", "yes"): return True
-        if ans in ("n", "no"):  return False
-        warn("Please enter Y or N!")
-
-def progress_bar(current, total, prefix="", width=30):
-    pct = current / total if total else 0
-    filled = int(width * pct)
-    bar = "█" * filled + "░" * (width - filled)
-    color = C.LIME if pct == 1 else C.AQUA
-    print(f"\r  {prefix} {color}{bar}{C.R} {C.WHT}{current}/{total}{C.R}", end="", flush=True)
-
-def typing(msg, delay=0.015, color=C.AQUA):
-    for ch in msg:
-        print(f"{color}{ch}{C.R}", end="", flush=True)
-        time.sleep(delay)
-    print()
-
-
-# ==================== JXE CORE HELPERS (SAME TO SAME) ====================
 def now_str() -> str:
     return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
@@ -320,6 +240,8 @@ def create_proto(fields: Dict[Any, Any]) -> bytes:
 
 
 _FIELD_102_BYTES = create_proto({8: 3602980918476556118})
+DEVICES_FILE = os.path.join(CURRENT_DIR, "devices.json")
+_FILE_LOCK = threading.Lock()
 
 
 def _save_device_entry(uid_key: str, device_id: str, client_ip: str, dev_tuple: Optional[Tuple[str, str, str, str]] = None) -> None:
@@ -350,48 +272,16 @@ def _save_device_entry(uid_key: str, device_id: str, client_ip: str, dev_tuple: 
             pass
 
 
-# ==================== ARIYAN NAME & GUEST GEN HELPERS ====================
-def _make_ariyan_name() -> str:
-    d = ''.join(random.choice(string.digits) for _ in range(6))
-    return _ARIYAN_STYLIZED + ''.join(_SUP[c] for c in d)
-
-
-def generate_random_name(prefix: str = "Jɪʜᴀᴅ") -> str:
-    clean_pfx = (prefix or "").strip().rstrip("_").replace(" ", "")
-    if not clean_pfx or clean_pfx.upper() in ("JXE", "ARIYAN", "JIHAD") or clean_pfx == _ARIYAN_STYLIZED:
-        return _make_ariyan_name()
-    base = clean_pfx[:10]
-    digit_count = max(2, min(6, 12 - len(base)))
-    d = ''.join(random.choice(string.digits) for _ in range(digit_count))
-    return base + ''.join(_SUP[c] for c in d)
+def generate_random_name(prefix: str = "JXE", digit_count: int = 4) -> str:
+    base_name = "ᴊɪʜᴀᴅ"
+    sup_nums = "".join(random.choices(SUPERSCRIPT_DIGITS, k=digit_count))
+    return f"{base_name}{sup_nums}"
 
 
 def generate_password() -> str:
-    s = ''.join(random.choice(string.ascii_letters + string.digits) for _ in range(8))
-    return f"{PASSWORD_PREFIX}{s}"
+    return hashlib.sha256((str(uuid.uuid4()) + str(time.time())).encode()).hexdigest().upper()
 
 
-def _ariyan_signature(payload_str: str) -> str:
-    return hmac.new(
-        Config.API_SECRET_KEY.encode(),
-        payload_str.encode(),
-        hashlib.sha256,
-    ).hexdigest()
-
-
-def _ariyan_random_ua(region: str = "BD", appv: str = "1.134.14") -> str:
-    reg = str(region or "BD").upper()
-    if reg in ("IND", "IN"):
-        dev = random.choice(["SM-A155F", "SM-S918B", "OnePlus 11", "Xiaomi 13 Pro"])
-        return f"GarenaMSDK/4.0.44({dev} ;Android 14;hi;IND;app {appv} 2019118525;)"
-    return f"GarenaMSDK/4.0.44(HONOR LGN-LX2 ;Android 15;bn;BD;app {appv} 2019118525;)"
-
-
-def _ariyan_random_device_id() -> str:
-    return f"02-{uuid.uuid4()}"
-
-
-# ==================== JXE VERSION & PAYLOAD BUILDER (SAME TO SAME) ====================
 def fetch_version_config(region: str = "BD", session: Optional[requests.Session] = None) -> Tuple[str, str, str, str, str]:
     reg = region.upper()
     if reg in _VERSION_CONFIG_CACHE:
@@ -417,7 +307,7 @@ def fetch_version_config(region: str = "BD", session: Optional[requests.Session]
         f"&lang={lang}&device=android&channel=android&appstore=googleplay"
         f"&region={reg}&whitelist_version=1.3.0&whitelist_sp_version=1.0.0"
     )
-    res = ("OB55", "1.134.21", "https://loginbp.ppmainecoonghj.com/", "https://100067.connect.garena.com", app_version)
+    res = ("OB55", "1.134.21", "https://loginbp.ppmainecoonghj.com/", "https://ffmconnect.ppmainecoonghj.com", app_version)
     try:
         r = s.get(url, timeout=5, verify=False)
         if r.status_code == 200:
@@ -426,7 +316,7 @@ def fetch_version_config(region: str = "BD", session: Optional[requests.Session]
             remote_version = j.get("remote_version") or "1.134.21"
             latest_release = j.get("latest_release_version") or "OB55"
             gops = [u.strip() for u in j.get("gop_url", "").split(";") if u.strip()]
-            gop_1 = gops[0] if gops else "https://100067.connect.garena.com"
+            gop_1 = gops[0] if gops else "https://ffmconnect.ppmainecoonghj.com"
             if j.get("vercfg_sign"):
                 _VERCFG_SIGN_CACHE[reg] = str(j["vercfg_sign"])
             res = (latest_release, remote_version, server_url, gop_1, app_version)
@@ -545,24 +435,21 @@ def build_login_and_data_payloads(
 
 
 class GarenaClient:
-    def __init__(self, session: Optional[requests.Session] = None, region: str = "BD"):
+    def __init__(self, session: Optional[requests.Session] = None):
         self.session = session or requests.Session()
-        self.region = region.upper()
         self.last_error = ""
-        self.oauth_device_id = _ariyan_random_device_id()
 
-    # ── Guest Gen: Ariyan (guest:register) ──
     def register_account(self, password: str, gop_url: str, app_version: str, retries: int = 3, status_cb=None) -> Optional[int]:
         global _LAST_REG_AT, _REG_COOLDOWN_UNTIL
-        api_base = (gop_url or "https://100067.connect.garena.com").rstrip("/")
-        if "100067.connect.garena.com" not in api_base and "connect.garena" not in api_base:
-            api_base = "https://100067.connect.garena.com"
-        url = f"{api_base}/api/v2/oauth/guest:register"
-        host_hdr = api_base.replace("https://", "").replace("http://", "").split("/")[0] or "100067.connect.garena.com"
-
-        reg_payload = '{"app_id":%d,"client_type":2,"password":"%s","source":2}' % (Config.APP_ID, password)
-        sig = _ariyan_signature(reg_payload)
-        ua = _ariyan_random_ua(self.region, app_version)
+        url = Config.URL_GUEST_REGISTER
+        body = {
+            "app_id": Config.APP_ID,
+            "client_type": 2,
+            "password": password,
+            "source": 2,
+        }
+        data_str = json.dumps(body, separators=(",", ":"))
+        sig = hmac.new(Config.API_SECRET_KEY.encode(), data_str.encode(), hashlib.sha256).hexdigest()
 
         for att in range(retries):
             with _REG_LOCK:
@@ -576,25 +463,24 @@ class GarenaClient:
                 _LAST_REG_AT = time.time()
 
             headers = {
-                "Host": host_hdr,
+                "Host": "100067.connect.garena.com",
                 "Accept": "application/json",
                 "Accept-Encoding": "gzip",
                 "Connection": "Keep-Alive",
                 "Content-Type": "application/json; charset=utf-8",
-                "User-Agent": ua,
-                "Cookie": ARIYAN_COOKIE,
+                "User-Agent": random.choice(USER_AGENTS),
                 "Authorization": f"Signature {sig}",
             }
             try:
-                resp = self.session.post(url, headers=headers, data=reg_payload, verify=False, timeout=15)
+                resp = self.session.post(url, headers=headers, data=data_str, verify=False, timeout=10)
                 if resp.status_code == 200:
                     rj = resp.json()
                     uid = rj.get("data", {}).get("uid") or rj.get("uid")
-                    if uid and (rj.get("code", 0) == 0 or "uid" in str(rj)):
+                    if uid:
                         self.last_error = ""
                         return int(uid)
                     self.last_error = f"guest:register missing uid: {rj}"
-                elif resp.status_code in (429, 503) or "too_many_requests" in resp.text:
+                elif resp.status_code == 429 or "too_many_requests" in resp.text:
                     ra = resp.headers.get("Retry-After")
                     try:
                         wait_s = max(6.0, min(60.0, float(ra))) if ra else min(22.0, 6.0 * (att + 1))
@@ -614,41 +500,34 @@ class GarenaClient:
             time.sleep(0.5 * (att + 1))
         return None
 
-    # ── Guest Gen: Ariyan (token:grant) ──
     def grant_token(self, uid: int, password: str, gop_url: str, app_version: str, retries: int = 3) -> Optional[Dict[str, Any]]:
-        api_base = (gop_url or "https://100067.connect.garena.com").rstrip("/")
-        if "100067.connect.garena.com" not in api_base and "connect.garena" not in api_base:
-            api_base = "https://100067.connect.garena.com"
-        url = f"{api_base}/api/v2/oauth/guest/token:grant"
-        host_hdr = api_base.replace("https://", "").replace("http://", "").split("/")[0] or "100067.connect.garena.com"
-
-        tok_payload = (
-            '{"client_id":%d,"client_secret":"%s","client_type":2,'
-            '"device_id":"%s","password":"%s","response_type":"token","uid":%s}'
-        ) % (Config.APP_ID, Config.API_HEX_KEY, self.oauth_device_id, password, uid)
-        sig = _ariyan_signature(tok_payload)
-        ua = _ariyan_random_ua(self.region, app_version)
-
+        url = Config.URL_TOKEN_GRANT
+        body = {
+            "uid": uid,
+            "password": password,
+            "client_id": Config.APP_ID,
+            "client_secret": Config.CLIENT_SECRET,
+            "client_type": 2,
+            "response_type": "token",
+        }
         for att in range(retries):
             headers = {
-                "Host": host_hdr,
+                "Host": "100067.connect.garena.com",
                 "Accept": "application/json",
                 "Accept-Encoding": "gzip",
                 "Connection": "Keep-Alive",
                 "Content-Type": "application/json; charset=utf-8",
-                "User-Agent": ua,
-                "Cookie": ARIYAN_COOKIE,
-                "Authorization": f"Signature {sig}",
+                "User-Agent": random.choice(USER_AGENTS),
             }
             try:
-                resp = self.session.post(url, headers=headers, data=tok_payload, verify=False, timeout=15)
+                resp = self.session.post(url, headers=headers, json=body, verify=False, timeout=10)
                 if resp.status_code == 200:
                     rj = resp.json()
                     data = rj.get("data", {})
                     if "open_id" in data and "access_token" in data:
                         return data
                     self.last_error = f"token:grant bad body: {rj}"
-                elif resp.status_code in (429, 503):
+                elif resp.status_code == 429:
                     time.sleep(3.0 * (att + 1))
                     continue
                 else:
@@ -658,16 +537,15 @@ class GarenaClient:
             time.sleep(0.3 * (att + 1))
         return None
 
-    # ── JXE MajorRegister, MajorLogin, ChooseRegion, ChooseNewbieChoice, GetLoginData (SAME TO SAME) ──
-    def major_register(self, release_v: str, access_token: str, open_id: str, name: str, game_version: str, login_url: str, lang: str = "en", prefix: str = "Jɪʜᴀᴅ") -> Optional[str]:
+    def major_register(self, release_v: str, access_token: str, open_id: str, name: str, game_version: str, login_url: str, lang: str = "en", prefix: str = "JXE") -> Optional[str]:
         base = login_url.rstrip("/")
         url = f"{base}/MajorRegister"
         host_hdr = base.replace("https://", "").replace("http://", "").split("/")[0] or "loginbp.ppmainecoonghj.com"
         field14 = bytes(ord(c) ^ KEYSTREAM[i % 32] for i, c in enumerate(open_id))
         candidates = [
             name,
-            generate_random_name(prefix),
-            f"FF_{''.join(random.choices(string.ascii_uppercase + string.digits, k=5))}",
+            generate_random_name(prefix, digit_count=4),
+            generate_random_name(prefix, digit_count=4),
         ]
         for cand in candidates:
             fields = {
@@ -767,31 +645,27 @@ class GarenaClient:
         return None
 
     def choose_region(self, region: str, jwt_token: str, login_url: str, release_version: str) -> bool:
-        reg_up = region.upper()
-        candidates = ["IND", "IN"] if reg_up == "IND" else [reg_up]
+        region_code = region.upper()
         url = f"{login_url.rstrip('/')}/ChooseRegion"
-        for region_code in candidates:
-            proto = create_proto({1: region_code})
-            cipher = AES.new(Config.AES_KEY, AES.MODE_CBC, Config.AES_IV)
-            payload = cipher.encrypt(pad(proto, AES.block_size))
-            hdrs = {
-                "Accept-Encoding": "gzip",
-                "Authorization": f"Bearer {jwt_token}",
-                "Connection": "Keep-Alive",
-                "Content-Type": "application/x-www-form-urlencoded",
-                "ReleaseVersion": release_version,
-                "User-Agent": f"UnityPlayer/{Config.UNITY_VERSION} (UnityWebRequest/1.0, libcurl/8.5.0-DEV)",
-                "X-GA": "v1 1",
-                "X-GA-SV": str(int(time.time())),
-                "X-Unity-Version": Config.UNITY_VERSION,
-            }
-            try:
-                r = self.session.post(url, data=payload, headers=hdrs, verify=False, timeout=6)
-                if r.status_code == 200:
-                    return True
-            except Exception:
-                pass
-        return False
+        proto = create_proto({1: region_code})
+        cipher = AES.new(Config.AES_KEY, AES.MODE_CBC, Config.AES_IV)
+        payload = cipher.encrypt(pad(proto, AES.block_size))
+        hdrs = {
+            "Accept-Encoding": "gzip",
+            "Authorization": f"Bearer {jwt_token}",
+            "Connection": "Keep-Alive",
+            "Content-Type": "application/x-www-form-urlencoded",
+            "ReleaseVersion": release_version,
+            "User-Agent": f"UnityPlayer/{Config.UNITY_VERSION} (UnityWebRequest/1.0, libcurl/8.5.0-DEV)",
+            "X-GA": "v1 1",
+            "X-GA-SV": str(int(time.time())),
+            "X-Unity-Version": Config.UNITY_VERSION,
+        }
+        try:
+            r = self.session.post(url, data=payload, headers=hdrs, verify=False, timeout=6)
+            return r.status_code == 200
+        except Exception:
+            return False
 
     def choose_newbie_choice(self, access_token: str, jwt_token: str, login_url: str, release_version: str) -> bool:
         auth_token = jwt_token or access_token
@@ -859,6 +733,7 @@ def _save_account_record(data: Dict[str, Any], output_filename: Optional[str] = 
                         existing = content
             except Exception:
                 existing = []
+        # Deduplicate by uid
         for acc in existing:
             if str(acc.get("uid")) == str(data.get("uid")):
                 return
@@ -877,19 +752,18 @@ class AccountGenerator:
     def create_one(
         cls,
         region: str = "BD",
-        prefix: str = "Jɪʜᴀᴅ",
+        prefix: str = "JXE",
         session: Optional[requests.Session] = None,
         custom_password: Optional[str] = None,
         output_filename: Optional[str] = None,
         active_mode: bool = True,
         callback=None,
-        auto_save: bool = True,
     ) -> Optional[Dict[str, Any]]:
         """
         Creates one Free Fire Guest account.
-        Uses JXE login/register/activation functions with Ariyan name & guest gen.
+        Defaults to Active mode (active_mode=True) for full OB55 in-game initialization.
         """
-        api = GarenaClient(session, region=region)
+        api = GarenaClient(session)
 
         def _gd(rj, k):
             if not rj:
@@ -910,7 +784,7 @@ class AccountGenerator:
             try:
                 password = custom_password or generate_password()
 
-                # 1. Guest Registration (Ariyan)
+                # 1. Guest Registration
                 uid = api.register_account(password, gop_url, app_version, status_cb=callback)
                 if not uid:
                     if callback and api.last_error:
@@ -919,7 +793,7 @@ class AccountGenerator:
                         break
                     continue
 
-                # 2. Token Grant (Ariyan)
+                # 2. Token Grant
                 tok = api.grant_token(uid, password, gop_url, app_version)
                 if not tok:
                     if callback and api.last_error:
@@ -941,12 +815,12 @@ class AccountGenerator:
                 _save_device_entry(uid, device_id, client_ip, dev_tuple=dev_tuple)
                 _save_device_entry(open_id, device_id, client_ip, dev_tuple=dev_tuple)
 
-                # 3. Payloads & MajorRegister (JXE + Ariyan Name)
+                # 3. Payloads & MajorRegister
                 major_payload, login_payload = build_login_and_data_payloads(
                     access_token, open_id, platform, game_version, lang, region, client_ip, device_id=device_id, device_profile=dev_prof
                 )
 
-                nick = generate_random_name(prefix)
+                nick = generate_random_name(prefix, digit_count=4)
                 mreg_nick = api.major_register(release_v, access_token, open_id, nick, game_version, login_url, lang, prefix=prefix)
                 if not mreg_nick:
                     if callback and api.last_error:
@@ -954,7 +828,7 @@ class AccountGenerator:
                     continue
                 nick = mreg_nick
 
-                # 4. MajorLogin (JXE)
+                # 4. MajorLogin
                 res_json = None
                 for _login_att in range(3):
                     mp, lp = build_login_and_data_payloads(
@@ -1116,8 +990,7 @@ class AccountGenerator:
                         "bio_status": False,
                     }
 
-                if auto_save:
-                    _save_account_record(record, output_filename)
+                _save_account_record(record, output_filename)
                 return record
 
             except Exception:
@@ -1130,10 +1003,13 @@ class AccountGenerator:
         cls,
         count: int = 4,
         region: str = "BD",
-        prefix: str = "Jɪʜᴀᴅ",
+        prefix: str = "JXE",
         active_mode: bool = True,
         callback=None,
     ) -> List[Dict[str, Any]]:
+        """
+        Generate multiple accounts concurrently (Default: 4 accounts, JXE prefix, Active mode).
+        """
         results: List[Dict[str, Any]] = []
         cb_lock = threading.Lock()
 
@@ -1143,10 +1019,10 @@ class AccountGenerator:
                     callback(msg)
 
         mode_label = "Active" if active_mode else "Non-Active"
-        _emit(f"Initializing {mode_label} Guest Generation ({count} accounts, Region: {region})...")
+        _emit(f"Initializing JXE {mode_label} Guest Generation ({count} accounts, Region: {region})...")
 
         def _worker(idx: int) -> Optional[Dict[str, Any]]:
-            _emit(f"[Account {idx}/{count}] Generating guest credentials ({prefix})...")
+            _emit(f"[Account {idx}/{count}] Generating guest credentials (ᴊɪʜᴀᴅ)...")
             acc = cls.create_one(region=region, prefix=prefix, active_mode=active_mode, callback=_emit)
             if acc:
                 _emit(f"[OK] [Account {idx}/{count}] Created: {acc.get('name')} | UID: {acc.get('uid')} | Status: {acc.get('status')}")
@@ -1169,328 +1045,17 @@ class AccountGenerator:
                 except Exception:
                     pass
 
-        _emit(f"Generated {len(results)}/{count} accounts successfully.")
+        _emit(f"Generated {len(results)}/{count} JXE accounts successfully.")
         return results
 
 
-# ==================== SAVE (accounts.json + accounts.txt) ====================
-def save_accounts(accounts: List[Dict[str, Any]]):
-    with _FILE_LOCK:
-        existing = []
-        if os.path.exists(Config.ACCOUNTS_FILE):
-            try:
-                with open(Config.ACCOUNTS_FILE, "r", encoding="utf-8") as f:
-                    existing = json.load(f) or []
-            except Exception:
-                existing = []
-
-        idx_by_uid = {str(a.get("uid")): i for i, a in enumerate(existing) if isinstance(a, dict)}
-        json_added = 0
-        for a in accounts:
-            u = str(a["uid"])
-            if u in idx_by_uid:
-                if "clan_id" in a:
-                    existing[idx_by_uid[u]]["clan_id"] = a["clan_id"]
-                continue
-            existing.append(a)
-            idx_by_uid[u] = len(existing) - 1
-            json_added += 1
-
-        tmp_json = Config.ACCOUNTS_FILE + ".tmp"
-        with open(tmp_json, "w", encoding="utf-8") as f:
-            json.dump(existing, f, indent=2, ensure_ascii=False)
-        os.replace(tmp_json, Config.ACCOUNTS_FILE)
-
-        have_txt = set()
-        if os.path.exists(ACCOUNT_TXT_PATH):
-            try:
-                with open(ACCOUNT_TXT_PATH, "r", encoding="utf-8") as f:
-                    for line in f:
-                        if ":" in line:
-                            have_txt.add(line.strip().split(":", 1)[0])
-            except Exception:
-                pass
-
-        txt_added = 0
-        with open(ACCOUNT_TXT_PATH, "a", encoding="utf-8") as f:
-            for a in accounts:
-                u = str(a["uid"])
-                if u in have_txt:
-                    continue
-                f.write(f"{u}:{a['password']}\n")
-                have_txt.add(u)
-                txt_added += 1
-
-        return json_added, len(existing), txt_added, len(have_txt)
-
-
-# ==================== GUILD JOIN (ARIYAN SUITE) ====================
-def _build_request_join_clan_payload(clan_id):
-    raw = encode_varint(0x08) + encode_varint(int(clan_id))
-    return AES.new(Config.AES_KEY, AES.MODE_CBC, Config.AES_IV).encrypt(pad(raw, AES.block_size))
-
-
-def _resolve_jwt_for_uid(uid_str, password, region):
-    jwt_token = None
-    server_url = "https://clientbp.ppmainecoonghj.com"
-    nick = f"FF_{str(uid_str)[-4:]}"
-
-    if os.path.exists(Config.ACCOUNTS_FILE):
-        try:
-            with open(Config.ACCOUNTS_FILE, "r", encoding="utf-8") as f:
-                accs = json.load(f)
-            if isinstance(accs, list):
-                for a in accs:
-                    if str(a.get("uid")) != str(uid_str):
-                        continue
-                    tok = (a.get("jwt_token") or a.get("token")
-                           or a.get("jwt") or a.get("access_token"))
-                    if tok:
-                        jwt_token = tok
-                        server_url = a.get("server_url") or server_url
-                        nick = a.get("name") or a.get("nickname") or nick
-                        break
-        except Exception:
-            pass
-    if jwt_token:
-        return jwt_token, server_url, nick
-
-    return None, None, nick
-
-
-def _join_sync(uid, password, clan_id, region="BD", rel_ver="OB55", acc_obj=None):
-    uid_str = str(uid)
-    region = str(region).upper()
-
-    if isinstance(acc_obj, dict) and acc_obj.get("jwt_token"):
-        jwt_token = acc_obj["jwt_token"]
-        server_url = acc_obj.get("server_url") or "https://clientbp.ppmainecoonghj.com"
-        nick = acc_obj.get("name") or f"FF_{uid_str[-4:]}"
-    else:
-        jwt_token, server_url, nick = _resolve_jwt_for_uid(uid_str, password, region)
-
-    if not jwt_token:
-        return False, nick
-
-    if region == "IND":
-        endpoint = "https://client.ind.freefiremobile.com/RequestJoinClan"
-    else:
-        base = (server_url or "https://clientbp.ppmainecoonghj.com").rstrip("/")
-        if "loginbp" in base:
-            base = base.replace("loginbp", "clientbp")
-        endpoint = f"{base}/RequestJoinClan"
-
-    try:
-        payload = _build_request_join_clan_payload(clan_id)
-        headers = {
-            "Expect": "100-continue",
-            "Authorization": f"Bearer {jwt_token}",
-            "X-Unity-Version": Config.UNITY_VERSION,
-            "X-GA": "v1 1",
-            "ReleaseVersion": str(rel_ver),
-            "Content-Type": "application/octet-stream",
-            "User-Agent": "Dalvik/2.1.0 (Linux; U; Android 11; SM-A305F)",
-            "Connection": "Keep-Alive",
-        }
-        r = requests.post(endpoint, headers=headers, data=payload,
-                          verify=False, timeout=15, allow_redirects=False)
-
-        if r.status_code in (200, 202, 204):
-            try:
-                body = r.content
-                if body and 0 < len(body) < 4096:
-                    p = decode_protobuf_dict(body)
-                    status_f = p.get("2", {}).get("data")
-                    msg = p.get("5", {}).get("data") or ""
-                    if status_f is not None and int(status_f) not in (0, 1, 100):
-                        return False, nick
-                    if isinstance(msg, str):
-                        low = msg.lower()
-                        if "already" in low and "member" in low:
-                            return True, nick
-                        if any(w in low for w in
-                               ("full", "not exist", "invalid", "denied",
-                                "banned", "level too low", "requires")):
-                            return False, nick
-            except Exception:
-                pass
-            return True, nick
-        return False, nick
-    except Exception:
-        return False, nick
-
-
-# ==================== MAIN UI (ARIYAN SUITE) ====================
-def main():
-    clear()
-    banner()
-
-    print(f"{C.AQUA}  ╔═══════════════════════════════════════════════════════════╗{C.R}")
-    print(f"{C.AQUA}  ║{C.R}  {C.B}{C.WHT}SELECT SERVER / REGION{C.R}                                 {C.AQUA}║{C.R}")
-    print(f"{C.AQUA}  ╠═══════════════════════════════════════════════════════════╣{C.R}")
-    print(f"{C.AQUA}  ║{C.R}    {C.LIME}[1]{C.R}  →  {C.WHT}BANGLADESH (BD){C.R}                              {C.AQUA}║{C.R}")
-    print(f"{C.AQUA}  ║{C.R}    {C.LIME}[2]{C.R}  →  {C.WHT}INDIA (IND){C.R}                                  {C.AQUA}║{C.R}")
-    print(f"{C.AQUA}  ╚═══════════════════════════════════════════════════════════╝{C.R}")
-    print()
-    while True:
-        rc = ask(f"{C.WHT}Choose Region{C.R} (1/2) : ")
-        if rc == "1": region = "BD"; break
-        if rc == "2": region = "IND"; break
-        warn("Invalid option! Choose 1 or 2.")
-
-    print()
-    while True:
-        cnt_s = ask(f"{C.WHT}How many accounts?{C.R} (e.g. 4, 8, 20) : ")
-        if cnt_s.isdigit() and int(cnt_s) > 0:
-            total = int(cnt_s)
-            break
-        warn("Enter a valid positive number!")
-
-    while True:
-        th_s = ask(f"{C.WHT}Threads{C.R} [default: 3] : ", "3")
-        if th_s.isdigit() and 1 <= int(th_s) <= 20:
-            num_threads = min(int(th_s), total)
-            break
-        warn("Threads must be between 1 and 20!")
-
-    print()
-    clan_id = None
-    while True:
-        cid = ask(f"{C.WHT}Guild UID{C.R} (numeric, গিল্ড নাই হলে Enter) : ")
-        if cid == "":
-            break
-        if cid.isdigit() and int(cid) > 0:
-            clan_id = cid
-            break
-        warn("Guild UID must be numeric!")
-
-    print()
-    info(f"Checking latest game version for {C.AQUA}{region}{C.R}...")
-    vc = fetch_version_config(region)
-    rel_ver, remote_v, major_base, api_base, appv = vc
-    ok(f"Version Locked: {C.WHT}{rel_ver}{C.R} | Game: {C.AQUA}{remote_v}{C.R}")
-    time.sleep(0.5)
-
-    clear()
-    banner()
-    feat_str = f"Guild:{clan_id}" if clan_id else "Register Only"
-
-    box(f"🚀 RUNNING {total} {region} ACCOUNTS",
-        [f"{C.LIME}Region{C.R}   : {C.AQUA}{region}{C.R}  │  {C.LIME}Version{C.R}: {C.AQUA}{rel_ver} / {remote_v}{C.R}",
-         f"{C.LIME}Threads{C.R}  : {C.AQUA}{num_threads}{C.R}  │  {C.LIME}Verify{C.R} : {C.LIME}In-Game (GetLoginData){C.R}",
-         f"{C.LIME}Actions{C.R}  : {C.GOLD}{feat_str}{C.R}"], color=C.PINK)
-    print()
-
-    start_reg = time.time()
-    accounts = []
-    lock = threading.Lock()
-    stop = threading.Event()
-    state_ctl = {"fails": 0}
-
-    def worker():
-        while not stop.is_set():
-            with lock:
-                if len(accounts) >= total:
-                    stop.set()
-                    return
-
-            res = AccountGenerator.create_one(
-                region=region,
-                prefix=_ARIYAN_STYLIZED,
-                active_mode=True,
-                auto_save=False,
-            )
-            if isinstance(res, dict):
-                with lock:
-                    state_ctl["fails"] = 0
-                    if len(accounts) >= total:
-                        stop.set()
-                        return
-                    accounts.append(res)
-                    n = len(accounts)
-                    print(f"  {C.LIME}✅ [{n}/{total}]{C.R} "
-                          f"{C.WHT}{res['name']}{C.R}  "
-                          f"{C.AQUA}UID:{res['uid']}{C.R}  "
-                          f"{C.CYN}ID:{res['account_id']}{C.R}  "
-                          f"{C.LIME}Lv.{res['level']}{C.R}", flush=True)
-            else:
-                with lock:
-                    state_ctl["fails"] += 1
-                    if state_ctl["fails"] >= 20:
-                        stop.set()
-                        return
-                time.sleep(0.3)
-
-    threads = [threading.Thread(target=worker, daemon=True) for _ in range(num_threads)]
-    for t in threads: t.start()
-    for t in threads: t.join()
-
-    if len(accounts) > total:
-        accounts = accounts[:total]
-
-    if not accounts:
-        print()
-        err("No accounts created.")
-        return
-
-    print()
-    ok(f"Registered & Verified {C.WHT}{len(accounts)}{C.R} {region} account(s).")
-    time.sleep(0.4)
-
-    joined = 0
-    if clan_id:
-        print()
-        box(f"🔗 AUTO JOINING GUILD {clan_id}",
-            [f"{C.LIME}Accounts{C.R} : {C.WHT}{len(accounts)}{C.R}",
-             f"{C.LIME}Region{C.R}   : {C.AQUA}{region}{C.R}",
-             f"{C.LIME}Guild ID{C.R} : {C.AQUA}{clan_id}{C.R}",
-             f"{C.LIME}Workers{C.R}  : {C.AQUA}{min(len(accounts),10)}{C.R}"],
-            color=C.AQUA)
-        print()
-
-        with ThreadPoolExecutor(max_workers=min(len(accounts), 10)) as ex:
-            futures = {
-                ex.submit(_join_sync, a["uid"], a["password"], clan_id, region, rel_ver, a): a
-                for a in accounts
-            }
-            done = 0
-            for fut in as_completed(futures):
-                a = futures[fut]
-                success, nick = fut.result()
-                done += 1
-                if success:
-                    joined += 1
-                    print(f"\r{' '*65}\r  {C.LIME}✔{C.R} Joined: {C.WHT}{nick}{C.R} ({a['uid']})")
-                progress_bar(done, len(accounts), prefix=f"{C.CYN}Progress{C.R}")
-        print()
-        for a in accounts:
-            a["clan_id"] = str(clan_id)
-
-    j_add, j_tot, t_add, t_tot = save_accounts(accounts)
-    n_acc = len(accounts)
-
-    summary_lines = [
-        f"{C.LIME}Region{C.R}            : {C.AQUA}{region}{C.R} ({rel_ver} / {remote_v})",
-        f"{C.LIME}Accounts Created{C.R}  : {C.WHT}{n_acc}{C.R} (In-Game Verified)",
-    ]
-    if clan_id:
-        summary_lines.append(f"{C.LIME}Guild Joined{C.R}      : {C.LIME}{joined}/{n_acc}{C.R}")
-    summary_lines.extend([
-        f"{C.LIME}accounts.json{C.R}     : {C.LIME}+{j_add} (Total: {j_tot}){C.R}",
-        f"{C.LIME}accounts.txt{C.R}      : {C.CYN}+{t_add} (Total: {t_tot}){C.R}",
-        f"{C.LIME}Time Taken{C.R}        : {C.CYN}{time.time()-start_reg:.1f}s{C.R}",
-    ])
-
-    print()
-    box("📊 FINAL SUMMARY", summary_lines, color=C.GRN)
-    print()
-    typing("  ✨ All done! Saved to accounts.txt & accounts.json.", 0.015, C.LIME)
-    print()
-
-
 if __name__ == "__main__":
-    try:
-        main()
-    except KeyboardInterrupt:
-        print(f"\n{C.RED}[!] Stopped by user.{C.R}\n")
-        sys.exit(0)
+    print("=" * 60)
+    print("  JXE BR RANK GLORY — GUEST ACCOUNT GENERATOR")
+    print("=" * 60)
+    def _print_cb(msg):
+        print(f"[*] {msg}")
+    res = AccountGenerator.generate_batch(count=4, region="BD", prefix="JXE", callback=_print_cb)
+    print(f"\nCompleted! Generated {len(res)} accounts.")
+    for r in res:
+        print(f"UID: {r['uid']} | Password: {r['password']} | Name: {r['name']}")
